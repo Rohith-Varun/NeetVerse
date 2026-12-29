@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEETVerse 2027</title>
+<meta name="claude:search" content="NEETVerse 2027 is a NEET preparation website with a chapter checklist and progress analyser, a computer-style mock test made from your own PDF, score and rank estimates, and a library for textbook and short-note PDFs.">
+<style>
+:root{--bg:#f4f7f6;--card:#fff;--ink:#14231f;--mut:#5d6f6a;--line:#dbe5e2;--acc:#0b7a68;--acct:#fff;--soft:#e3f2ee;--red:#c23b3b;--amb:#a8690a;--grn:#1d8a4a;--vio:#6a4bc4}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1614;--card:#16211e;--ink:#e6efec;--mut:#93a7a1;--line:#27383300;--line:#273833;--acc:#2fc1a6;--acct:#04211b;--soft:#173029;--red:#ff7a7a;--amb:#f0b354;--grn:#58d68d;--vio:#b39dff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 13px;cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:var(--acct);font-weight:600}button:disabled{opacity:.45;cursor:default}
+input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px;max-width:100%}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 18px}
+header b{font-size:18px;color:var(--acc)}nav{display:flex;gap:4px;flex-wrap:wrap}nav button{border:0;background:none}nav button.on{background:var(--soft);color:var(--acc);font-weight:600}
+main{max-width:1180px;margin:0 auto;padding:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.grid .card{margin:0}
+h1{font-size:22px;margin:0 0 10px}h2{font-size:17px;margin:0 0 8px}.mut{color:var(--mut);font-size:13px}
+.big{font-size:30px;font-weight:700}.bar{height:9px;background:var(--soft);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{justify-content:space-between}
+.tag{font-size:11px;font-weight:700;border-radius:20px;padding:1px 8px;border:1px solid currentColor;white-space:nowrap}.H{color:var(--red)}.M{color:var(--amb)}.L{color:var(--mut)}
+.ch{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.ch span.n{flex:1;min-width:0}.ch input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
+.test{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:14px;align-items:start}@media(max-width:800px){.test{grid-template-columns:1fr}}
+.pdfbox{overflow:auto;max-height:78vh;background:#fff;border:1px solid var(--line);border-radius:10px}.pdfbox canvas{display:block;width:100%;height:auto}
+.opt{display:block;width:100%;text-align:left;margin:7px 0;padding:11px 14px}.opt.sel{border-color:var(--acc);background:var(--soft);font-weight:700}
+.pal{display:flex;flex-wrap:wrap;gap:5px;max-height:220px;overflow:auto}.pal button{width:40px;padding:5px 0;font-size:13px}
+.pal .a{background:var(--grn);color:#fff}.pal .s{background:var(--amb);color:#fff}.pal .m{background:var(--vio);color:#fff}.pal .v{background:var(--soft)}.pal .cur{outline:3px solid var(--ink)}
+.ans{white-space:pre-wrap;background:var(--soft);border-radius:8px;padding:10px;margin-top:8px}
+</style></head><body>
+<header><b>NEETVerse 2027</b><nav id="nav"></nav></header>
+<main id="app"><p>Loading…</p></main>
+<input type="file" id="file" accept="application/pdf,.pdf" hidden>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script>
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ---------- syllabus: name|priority (H high, M medium, L required) ---------- */
+const parse=s=>s.split(';').map(x=>{const[n,p]=x.split('|');return{n,p}});
+const SYL={
+Physics:parse("Units and Measurements|M;Motion in a Straight Line|M;Motion in a Plane|M;Laws of Motion|H;Work, Energy and Power|H;System of Particles and Rotational Motion|H;Gravitation|M;Mechanical Properties of Solids|L;Mechanical Properties of Fluids|M;Thermal Properties of Matter|M;Thermodynamics (Physics)|H;Kinetic Theory|L;Oscillations|M;Waves|M;Electric Charges and Fields|H;Electrostatic Potential and Capacitance|H;Current Electricity|H;Moving Charges and Magnetism|H;Magnetism and Matter|L;Electromagnetic Induction|M;Alternating Current|M;Electromagnetic Waves|L;Ray Optics and Optical Instruments|H;Wave Optics|M;Dual Nature of Radiation and Matter|H;Atoms|M;Nuclei|M;Semiconductor Electronics|H;Experimental Skills (Physics)|M"),
+Chemistry:parse("Some Basic Concepts of Chemistry|M;Structure of Atom|M;Classification of Elements and Periodicity|M;Chemical Bonding and Molecular Structure|H;Thermodynamics (Chemistry)|H;Equilibrium|H;Redox Reactions|L;p-Block Elements|H;Organic Chemistry: Basic Principles and Techniques|H;Purification and Characterisation of Organic Compounds|L;Hydrocarbons|H;Solutions|M;Electrochemistry|M;Chemical Kinetics|M;d- and f-Block Elements|M;Coordination Compounds|H;Haloalkanes and Haloarenes|M;Alcohols, Phenols and Ethers|H;Aldehydes, Ketones and Carboxylic Acids|H;Amines|M;Biomolecules (Chemistry)|M;Principles of Practical Chemistry|L"),
+Biology:parse("The Living World|L;Biological Classification|M;Plant Kingdom|M;Animal Kingdom|H;Morphology of Flowering Plants|H;Anatomy of Flowering Plants|M;Structural Organisation in Animals|M;Cell: The Unit of Life|H;Biomolecules (Biology)|H;Cell Cycle and Cell Division|H;Photosynthesis in Higher Plants|M;Respiration in Plants|M;Plant Growth and Development|M;Breathing and Exchange of Gases|M;Body Fluids and Circulation|M;Excretory Products and their Elimination|M;Locomotion and Movement|M;Neural Control and Coordination|M;Chemical Coordination and Integration|H;Sexual Reproduction in Flowering Plants|H;Human Reproduction|H;Reproductive Health|M;Principles of Inheritance and Variation|H;Molecular Basis of Inheritance|H;Evolution|M;Human Health and Disease|H;Microbes in Human Welfare|M;Biotechnology: Principles and Processes|H;Biotechnology and its Applications|H;Organisms and Populations|M;Ecosystem|M;Biodiversity and Conservation|M")};
+const PL={H:'High priority',M:'Important',L:'Required'};
+/* ---------- storage (this browser only) ---------- */
+let db=null;const mem={kv:new Map(),files:new Map()};
+const open=()=>new Promise(res=>{try{const r=indexedDB.open('neetverse',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('files')};r.onsuccess=()=>{db=r.result;res()};r.onerror=()=>res()}catch(e){res()}});
+const tx=(s,m,f)=>new Promise((res,rej)=>{if(!db){res(f({get:k=>({result:mem[s].get(k)}),put:(v,k)=>(mem[s].set(k,v),{}),delete:k=>(mem[s].delete(k),{})}).result);return}const t=db.transaction(s,m),r=f(t.objectStore(s));t.oncomplete=()=>res(r.result);t.onerror=t.onabort=()=>rej(t.error)});
+const get=(s,k)=>tx(s,'readonly',o=>o.get(k)), put=(s,k,v)=>tx(s,'readwrite',o=>o.put(v,k)), del=(s,k)=>tx(s,'readwrite',o=>o.delete(k));
+let S={done:{},tests:[],mats:{},history:[]};
+const save=()=>put('kv','state',S).catch(()=>toast('Could not save. Browser storage may be full.'));
+function toast(m){const d=document.createElement('div');d.textContent=m;d.style.cssText='position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:9;max-width:90%';document.body.append(d);setTimeout(()=>d.remove(),4000)}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const pick=()=>new Promise(r=>{const f=$('#file');f.value='';f.onchange=()=>r(f.files[0]);f.click()});
+async function addPdf(){const f=await pick();if(!f)return null;if(!/pdf$/i.test(f.type||f.name)){toast('Please choose a PDF file.');return null}const id=uid();try{await put('files',id,f)}catch(e){toast('Could not store that file.');return null}if(!db)toast('This browser is not allowing storage. The file will be lost when you close the page.');return{id,name:f.name}}
+/* ---------- PDF viewer ---------- */
+let docCache={id:null,doc:null};
+async function doc(id){if(docCache.id===id)return docCache.doc;const b=await get('files',id);if(!b)throw new Error('missing');const d=await pdfjsLib.getDocument({data:await b.arrayBuffer(),isEvalSupported:false}).promise;docCache={id,doc:d};return d}
+let renderNo=0;
+async function renderPage(d,n,scale){const p=await d.getPage(n),v=p.getViewport({scale}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return c}
+async function viewer(host,id,page,onPage,zoom){
+ host.innerHTML='<div class="row" style="margin-bottom:8px"><button data-v="-1">◀ Page</button><span class="pn">…</span><button data-v="1">Page ▶</button><button data-v="z">Zoom</button></div><div class="pdfbox">Loading PDF…</div>';
+ let d;try{d=await doc(id)}catch(e){host.querySelector('.pdfbox').textContent='This PDF could not be opened. Add it again.';return}
+ let cur=Math.min(Math.max(page,1),d.numPages),z=false;
+ const draw=async()=>{const me=++renderNo;const c=await renderPage(d,cur,1.8);if(me!==renderNo)return;c.style.width=z?'180%':'100%';const box=host.querySelector('.pdfbox');box.replaceChildren(c);host.querySelector('.pn').textContent=cur+' / '+d.numPages;onPage&&onPage(cur)};
+ host.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{if(b.dataset.v==='z')z=!z;else cur=Math.min(Math.max(cur+ +b.dataset.v,1),d.numPages);draw()});
+ draw()}
+/* ---------- navigation ---------- */
+let view='home',tick=null;
+function go(v){view=v;clearInterval(tick);$('#nav').innerHTML=['home:Home','syllabus:Syllabus','tests:Tests','materials:Materials'].map(x=>{const[k,l]=x.split(':');return`<button data-k="${k}" class="${v.startsWith(k)?'on':''}">${l}</button>`}).join('');$('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.k));({home,syllabus,tests,materials}[v]||home)();window.scrollTo(0,0)}
+const all=()=>Object.values(SYL).flat();
+const stat=l=>{const d=l.filter(c=>S.done[c.n]).length;return{d,t:l.length,pc:l.length?Math.round(100*d/l.length):0}};
+const bar=(l,s)=>`<div class="row sp"><span>${l}</span><span class="mut">${s.d}/${s.t} · ${s.pc}%</span></div><div class="bar"><i style="width:${s.pc}%"></i></div>`;
+/* ---------- home ---------- */
+const today=()=>new Date().toLocaleDateString('en-CA');
+/* today's chapters: subjects take turns, high priority first; the list stays fixed for the day */
+function plan(){
+ const n=S.perDay||3;
+ if(!S.plan||S.plan.date!==today())S.plan={date:today(),list:[]};
+ const rank={H:0,M:1,L:2},has=new Set(S.plan.list);
+ const q=Object.values(SYL).map(l=>l.filter(c=>!S.done[c.n]&&!has.has(c.n)).sort((a,b)=>rank[a.p]-rank[b.p]));
+ let i=S.plan.list.length;
+ while(S.plan.list.length<n&&q.some(x=>x.length)){const x=q[i++%q.length];if(x.length)S.plan.list.push(x.shift().n)}
+ save();return S.plan.list.slice(0,n).map(name=>all().find(c=>c.n===name)).filter(Boolean)}
+function home(){
+ const days=Math.max(0,Math.ceil((new Date('2027-05-02T00:00:00+05:30')-Date.now())/864e5)),s=stat(all()),left=s.t-s.d,last=S.history[S.history.length-1];
+ const todo=plan(),got=todo.filter(c=>S.done[c.n]).length;
+ app.innerHTML=`<h1>Your seat starts with today's chapter</h1><div class="grid">
+ <div class="card"><div class="mut">Days to NEET (expected 2 May 2027)</div><div class="big">${days}</div><div class="mut">Not yet announced by NTA</div></div>
+ <div class="card"><div class="mut">Syllabus done</div><div class="big">${s.pc}%</div><div class="bar"><i style="width:${s.pc}%"></i></div></div>
+ <div class="card"><div class="mut">Pace needed</div><div class="big">${days?(left/Math.max(1,days/7)).toFixed(1):left}</div><div class="mut">chapters a week to finish by exam day</div></div>
+ <div class="card"><div class="mut">Last mock</div><div class="big">${last?last.score+'/'+last.max:'—'}</div><div class="mut">${last?esc(last.name):'No test taken yet'}</div></div></div>
+ <div class="card" style="margin-top:14px"><div class="row sp"><h2>Today's plan · ${got}/${todo.length} done</h2><label>Chapters a day <select id="pd">${[1,2,3,4,5,6].map(n=>`<option ${n===(S.perDay||3)?'selected':''}>${n}</option>`).join('')}</select></label></div>
+ ${todo.map(c=>`<label class="ch"><input type="checkbox" data-t="${esc(c.n)}" ${S.done[c.n]?'checked':''}><span class="n">${c.n}</span><span class="tag ${c.p}">${PL[c.p]}</span></label>`).join('')||'<p>Every chapter is done. Revise and take mocks.</p>'}
+ ${todo.length&&got===todo.length?'<p><b>Today is complete. Well done!</b></p>':''}</div>
+ <p class="mut">Your ticks, tests and PDFs are saved only in this browser on this device. Clearing browser data removes them.</p>`;
+ $('#pd').onchange=e=>{S.perDay=+e.target.value;save();home()};
+ app.querySelectorAll('[data-t]').forEach(b=>b.onchange=()=>{S.done[b.dataset.t]=b.checked;save();home()})}
+/* ---------- syllabus ---------- */
+let sub='Physics',filt='all';
+function syllabus(){
+ const l=SYL[sub].filter(c=>filt==='all'||(filt==='todo'?!S.done[c.n]:c.p===filt)),hi=all().filter(c=>c.p==='H');
+ const weakest=Object.keys(SYL).sort((a,b)=>stat(SYL[a]).pc-stat(SYL[b]).pc)[0];
+ app.innerHTML=`<h1>Syllabus</h1><div class="card"><h2>Analyzer</h2>${Object.keys(SYL).map(k=>bar(k,stat(SYL[k]))).join('')}${bar('<b>High-priority chapters</b>',stat(hi))}
+ <p>${stat(all()).d?`Give more time to <b>${weakest}</b>: it has the lowest completion.`:'Tick each chapter as you finish it.'}</p></div>
+ <div class="card"><div class="row">${Object.keys(SYL).map(k=>`<button data-s="${k}" class="${k===sub?'p':''}">${k}</button>`).join('')}
+ <select id="f">${[['all','All chapters'],['todo','Not done'],['H','High priority'],['M','Important'],['L','Required']].map(([v,t])=>`<option value="${v}" ${v===filt?'selected':''}>${t}</option>`).join('')}</select></div>
+ ${l.map(c=>`<label class="ch"><input type="checkbox" data-c="${esc(c.n)}" ${S.done[c.n]?'checked':''}><span class="n">${c.n}</span><span class="tag ${c.p}">${PL[c.p]}</span></label>`).join('')||'<p>Nothing here.</p>'}
+ <p class="mut">Priority labels are a study guide, not an official NTA weightage. Check the final syllabus when the 2027 bulletin is released.</p></div>`;
+ app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{sub=b.dataset.s;syllabus()});$('#f').onchange=e=>{filt=e.target.value;syllabus()};
+ app.querySelectorAll('[data-c]').forEach(b=>b.onchange=()=>{S.done[b.dataset.c]=b.checked;save();syllabus()})}
+/* ---------- materials ---------- */
+let msub='Physics';
+function materials(){
+ app.innerHTML=`<h1>Materials</h1><div class="row card">${Object.keys(SYL).map(k=>`<button data-s="${k}" class="${k===msub?'p':''}">${k}</button>`).join('')}</div><div id="view"></div>
+ ${SYL[msub].map((c,i)=>{const m=S.mats[c.n]||{};return`<div class="card"><h2>${c.n}</h2><div class="grid">${[['book','TextBook'],['notes','Short Notes']].map(([k,t])=>`<div><b>${t}</b>${(m[k]||[]).map((f,j)=>`<div class="row"><button data-o="${i}|${k}|${j}" style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📄 ${esc(f.name)}</button><button data-x="${i}|${k}|${j}" aria-label="Remove">✕</button></div>`).join('')}<div style="margin-top:6px"><button data-a="${i}|${k}">+ Add PDF</button></div></div>`).join('')}</div></div>`}).join('')}`;
+ app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{msub=b.dataset.s;materials()});
+ const ref=v=>{const[i,k,j]=v.split('|');return{c:SYL[msub][+i].n,k,j:+j}};
+ app.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{const r=ref(b.dataset.a),f=await addPdf();if(!f)return;((S.mats[r.c]=S.mats[r.c]||{})[r.k]=S.mats[r.c][r.k]||[]).push(f);await save();materials()});
+ app.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{const r=ref(b.dataset.o),f=S.mats[r.c][r.k][r.j],v=$('#view');v.innerHTML=`<div class="card"><div class="row sp"><h2>${esc(f.name)}</h2><button id="cl">Close</button></div><div id="pv"></div></div>`;$('#cl').onclick=()=>v.innerHTML='';viewer($('#pv'),f.id,1);v.scrollIntoView()});
+ app.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Remove?';return}const r=ref(b.dataset.x),[f]=S.mats[r.c][r.k].splice(r.j,1);await del('files',f.id);await save();materials()})}
+/* ---------- tests ---------- */
+function tests(){
+ app.innerHTML=`<h1>Mock tests</h1><div class="card"><h2>Add a mock paper</h2><p class="mut">The PDF appears on the left, and you answer on the right, like a computer-based exam.</p><button class="p" id="add">+ Add mock PDF</button></div>
+ ${S.tests.map((t,i)=>`<div class="card"><h2>${esc(t.name)}</h2>
+ ${t.att&&!t.att.done?`<div class="row"><button class="p" data-r="${i}">Resume test</button><button data-del="${i}">Delete</button></div>`:
+ `<div class="row"><label>Questions <input type="number" id="q${i}" value="${t.q}" min="1" max="200" style="width:80px"></label><label><input type="checkbox" id="on${i}" ${t.timer?'checked':''}> Timer</label><label>Minutes <input type="number" id="m${i}" value="${t.min}" min="1" max="300" style="width:80px"></label></div>
+ <div class="row" style="margin-top:10px"><button class="p" data-st="${i}">${t.att?'Retake':'Start test'}</button>${t.att?`<button data-res="${i}">View last result</button>`:''}<button data-del="${i}">Delete</button></div>`}</div>`).join('')}`;
+ $('#add').onclick=async()=>{const f=await addPdf();if(!f)return;S.tests.unshift({id:f.id,name:f.name.replace(/\.pdf$/i,''),q:180,min:180,timer:true,key:{},exp:{}});await save();tests()};
+ app.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const i=+b.dataset.st,t=S.tests[i];t.q=Math.min(200,Math.max(1,parseInt($('#q'+i).value)||180));t.min=Math.min(300,Math.max(1,parseInt($('#m'+i).value)||180));t.timer=$('#on'+i).checked;t.att={cur:1,ans:{},st:{},pageOf:{},page:1,left:t.min*60,on:t.timer,done:false};save();take(t)});
+ app.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>take(S.tests[+b.dataset.r]));
+ app.querySelectorAll('[data-res]').forEach(b=>b.onclick=()=>result(S.tests[+b.dataset.res]));
+ app.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete';return}const[t]=S.tests.splice(+b.dataset.del,1);await del('files',t.id);await save();tests()})}
+const fmt=s=>[s/3600,s/60%60,s%60].map(x=>String(Math.floor(x)).padStart(2,'0')).join(':');
+function take(t){
+ clearInterval(tick);const a=t.att;let sel;
+ app.innerHTML=`<div class="row sp card"><b>${esc(t.name)}</b><div class="row"><b id="clock"></b><button id="tg"></button><button id="sub">Submit test</button></div></div><div class="test"><div class="card" id="pv"></div><div><div class="card" id="qa"></div><div class="card"><div class="pal" id="pal"></div><p class="mut">Green answered · Orange skipped · Purple marked for review · Shaded seen</p></div></div></div>`;
+ viewer($('#pv'),t.id,a.page,p=>{a.page=p;save()});
+ const clock=()=>{$('#clock').textContent=a.on?'⏱ '+fmt(a.left):'Timer off';$('#tg').textContent=a.on?'Turn timer off':'Turn timer on'};
+ $('#tg').onclick=()=>{a.on=!a.on;save();clock()};
+ let asked=false;$('#sub').onclick=()=>{if(!asked){asked=true;$('#sub').textContent=`Confirm: ${Object.keys(a.ans).length}/${t.q} answered`;setTimeout(()=>{asked=false;const s=$('#sub');if(s)s.textContent='Submit test'},4000);return}finish(t)};
+ const to=n=>{a.cur=Math.min(Math.max(n,1),t.q);save();q()};
+ const q=()=>{const n=a.cur;sel=a.ans[n];if(!a.st[n])a.st[n]='v';
+  const draw=()=>{$('#qa').innerHTML=`<div class="row sp"><h2>Question ${n} of ${t.q}</h2><span class="mut">+4 / −1</span></div><p class="mut">Read question ${n} in the paper, then choose.</p>
+  ${[1,2,3,4].map(o=>`<button class="opt ${sel===o?'sel':''}" data-o="${o}">Option ${o}</button>`).join('')}
+  <div class="row"><button class="p" id="nx">${sel?'Save & Next':'Skip & Next'}</button><button id="mk">Mark for review</button><button id="cr">Clear</button><button id="pr">◀ Previous</button></div>
+  ${sel!==a.ans[n]?'<p class="mut">Not saved yet. Press Save & Next.</p>':''}`;
+  $('#qa').querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{sel=+b.dataset.o;draw()});
+  const commit=m=>{a.pageOf[n]=a.page;if(sel){a.ans[n]=sel;a.st[n]=m?'m':'a'}else{delete a.ans[n];a.st[n]=m?'m':'s'}to(n+1)};
+  $('#nx').onclick=()=>commit(false);$('#mk').onclick=()=>commit(true);$('#cr').onclick=()=>{sel=undefined;delete a.ans[n];a.st[n]='v';save();draw();pal()};$('#pr').onclick=()=>to(n-1)};
+  const pal=()=>{$('#pal').innerHTML=Array.from({length:t.q},(_,i)=>`<button class="${a.st[i+1]||''} ${i+1===n?'cur':''}" data-n="${i+1}">${i+1}</button>`).join('');$('#pal').querySelectorAll('button').forEach(b=>b.onclick=()=>to(+b.dataset.n))};
+  draw();pal()};
+ clock();q();
+ let last=Date.now(),n=0;tick=setInterval(()=>{const now=Date.now(),d=Math.round((now-last)/1000);if(d<1)return;last=now;if(!a.on)return;a.left=Math.max(0,a.left-d);clock();if(++n%5===0)save();if(!a.left){toast('Time is up. Test submitted.');finish(t)}},500)}
+function finish(t){clearInterval(tick);t.att.done=true;record(t);save();result(t)}
+/* ---------- result ---------- */
+const PTS=[[720,1],[715,1],[700,19],[690,138],[681,253],[660,883],[650,1500],[640,2235],[620,4700],[600,10469],[590,13608],[575,20000],[560,29500],[549,37500],[540,45200],[534,51000],[472,129954],[417,233270],[310,555565],[239,863787],[38,1950000]];
+function rank(m){for(let i=1;i<PTS.length;i++){const[h,rh]=PTS[i-1],[l,rl]=PTS[i];if(m>=l){const r=Math.exp(Math.log(rl)+(m-l)/(h-l)*(Math.log(rh)-Math.log(rl)));return Math.max(1,Math.round(r/(r>1000?100:1))*(r>1000?100:1))}}return null}
+function score(t){let c=0,w=0,u=0;for(const[n,o]of Object.entries(t.att.ans)){if(+n>t.q)continue;const k=t.key[n];if(!k)u++;else if(k===o)c++;else w++}return{c,w,u,score:4*c-w,max:4*t.q}}
+function record(t){const k=Object.keys(t.key).length;if(!k)return;const r=score(t),h={id:t.id,name:t.name,score:r.score,max:r.max},i=S.history.findIndex(x=>x.id===t.id);if(i>=0)S.history.splice(i,1);S.history.push(h)}
+let sample=null;const AI=(async()=>{try{sample=window.claude?await window.claude.use('sample'):null}catch(e){sample=null}})();
+const why=e=>({not_granted:'Claude access was not allowed.',rate_limited:'Claude usage limit reached. Try again later.',sampling_disabled:'Claude is not available on this account.',session_expired:'Please sign in again.',invalid_json:'The answer key could not be read. Type it in instead.'}[e&&e.code]||'Claude could not answer just now. Try again.');
+async function pageBlobs(d,pages){const out=[];for(const p of pages){const c=await renderPage(d,p,1.6);out.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.85)))}return out}
+async function canImage(){try{return (await sample.limits()).images}catch(e){return null}}
+async function findKey(t){
+ const d=await doc(t.id),texts=[];for(let i=1;i<=d.numPages;i++){const c=await(await d.getPage(i)).getTextContent();texts.push('[page '+i+'] '+c.items.map(x=>x.str).join(' '))}
+ const all=texts.join('\n'),ask=`This is from a NEET mock paper with ${t.q} questions. Find the ANSWER KEY printed in the document and reply with only JSON mapping question number to option number 1-4 (A=1, B=2, C=3, D=4), like {"1":3,"2":1}. Copy only what the document prints. Do not solve any question. If there is no printed key, reply {}.`;
+ let res;
+ if(all.replace(/\[page \d+\]|\s/g,'').length>500)res=await sample.json(ask+'\n\n'+all.slice(-200000));
+ else{const im=await canImage();if(!im)throw{code:'invalid_json'};const n=Math.min(im.maxCount,4,d.numPages);res=await sample.json(ask+' The images are the last pages.',{images:await pageBlobs(d,Array.from({length:n},(_,i)=>d.numPages-n+1+i))})}
+ let found=0;for(const[n,o]of Object.entries(res||{})){if(+n>=1&&+n<=t.q&&[1,2,3,4].includes(+o)){t.key[+n]=+o;found++}}return found}
+let rf='all';
+async function result(t){
+ clearInterval(tick);await AI;const a=t.att,r=score(t),ids=Array.from({length:t.q},(_,i)=>i+1);
+ const answered=ids.filter(n=>a.ans[n]).length,skipped=ids.filter(n=>a.st[n]==='s').length,marked=ids.filter(n=>a.st[n]==='m').length,unseen=ids.filter(n=>!a.st[n]).length;
+ const keyed=ids.filter(n=>t.key[n]).length,scaled=r.max?Math.round(r.score*720/r.max):0,rk=rank(scaled);
+ const box=(l,v,c='')=>`<div class="card"><div class="mut">${l}</div><div class="big" style="color:var(${c||'--ink'})">${v}</div></div>`;
+ const subj=t.q===180?[['Physics',1,45],['Chemistry',46,90],['Biology',91,180]]:[];
+ const show=ids.filter(n=>rf==='all'||(rf==='wrong'?a.ans[n]&&t.key[n]&&a.ans[n]!==t.key[n]:rf==='blank'?!a.ans[n]:a.st[n]==='m'));
+ app.innerHTML=`<h1>Result: ${esc(t.name)}</h1><div class="grid">${box('Answered',answered,'--grn')}${box('Not answered',t.q-answered)}${box('Skipped',skipped,'--amb')}${box('Marked for review',marked,'--vio')}${box('Not visited',unseen)}</div>
+ <div class="card" style="margin-top:14px"><h2>Answer key</h2><p class="mut">${keyed} of ${t.q} answers entered. ${keyed<t.q?'The score counts only questions that have a key.':''}</p>
+ <div class="row">${sample?'<button class="p" id="find">Read key from the PDF (uses Claude)</button>':''}</div>
+ <p class="mut">Type or paste the key, e.g. <b>1-3, 2-1, 3-4</b>, or just the option numbers in order: <b>3 1 4 2</b></p><textarea id="kt" rows="3" style="width:100%"></textarea><button id="ks">Apply key</button></div>
+ ${keyed?`<div class="grid">${box('Marks',r.score+' / '+r.max)}${box('Correct',r.c,'--grn')}${box('Wrong (−1 each)',r.w,'--red')}${box('Estimated rank',keyed<t.q||t.q<90?'—':rk?'~'+rk.toLocaleString('en-IN'):'Beyond 19.5 lakh')}</div>
+ <p class="mut">${keyed<t.q?'Rank appears once the full key is entered.':t.q<90?'Rank needs a mock of at least 90 questions.':`Rank is a rough estimate from Re-NEET 2026 marks-vs-rank figures${t.q!==180?`, with your score scaled to ${scaled}/720`:''}. A 2027 rank will differ.`}</p>
+ ${subj.length?`<div class="card"><h2>By subject</h2>${subj.map(([s,x,y])=>{let c=0,w=0;for(let n=x;n<=y;n++)if(a.ans[n]&&t.key[n])a.ans[n]===t.key[n]?c++:w++;return`<div class="ch"><span class="n">${s}</span><span>${4*c-w} / ${4*(y-x+1)} · ${c} correct, ${w} wrong</span></div>`}).join('')}<p class="mut">Assumes the NEET order: Physics 1–45, Chemistry 46–90, Biology 91–180.</p></div>`:''}`:''}
+ <div class="card"><div class="row sp"><h2>Review and explanations</h2><select id="rf">${[['all','All questions'],['wrong','Wrong'],['blank','Not answered'],['marked','Marked']].map(([v,l])=>`<option value="${v}" ${v===rf?'selected':''}>${l}</option>`).join('')}</select></div>
+ <p class="mut">${sample?'Explanations are written by Claude from the page of your PDF and can be wrong. Check doubts against NCERT.':'Explanations work when this page is opened on claude.ai by a signed-in user.'}</p>
+ <details id="pd"><summary>Show the question paper</summary><div id="pv"></div></details>
+ ${show.map(n=>{const y=a.ans[n],k=t.key[n];return`<div class="ch" style="flex-wrap:wrap"><b style="width:44px">Q${n}</b><span class="n">Yours: ${y||'—'} ${y&&k?(y===k?'<b style="color:var(--grn)">✓ Correct</b>':'<b style="color:var(--red)">✗ Wrong</b>'):''}</span>
+ <label>Answer <select data-k="${n}"><option value="">?</option>${[1,2,3,4].map(o=>`<option ${k===o?'selected':''}>${o}</option>`).join('')}</select></label>
+ ${sample?`<label>Page <input type="number" data-pg="${n}" min="1" value="${a.pageOf[n]||1}" style="width:66px"></label><button data-e="${n}">${t.exp[n]?'Explain again':'Explain'}</button>`:''}
+ <div class="ans" id="e${n}" style="width:100%" ${t.exp[n]?'':'hidden'}>${esc(t.exp[n]||'')}</div></div>`}).join('')||'<p>No questions in this list.</p>'}</div>
+ <button onclick="go('tests')">Back to tests</button>`;
+ $('#pd').ontoggle=()=>{if($('#pd').open&&!$('#pv').childElementCount)viewer($('#pv'),t.id,1)};
+ const redo=()=>{record(t);save();const y=window.scrollY;result(t).then(()=>window.scrollTo(0,y))};
+ $('#rf').onchange=e=>{rf=e.target.value;redo()};
+ app.querySelectorAll('[data-k]').forEach(s=>s.onchange=()=>{const n=+s.dataset.k;if(s.value)t.key[n]=+s.value;else delete t.key[n];delete t.exp[n];redo()});
+ $('#ks').onclick=()=>{const v=$('#kt').value.trim();if(!v)return;const pairs=[...v.matchAll(/(\d+)\s*[-.:)=]\s*\(?([1-4A-Da-d])\b/g)];const num=x=>/\d/.test(x)?+x:x.toUpperCase().charCodeAt(0)-64;
+  let c=0;if(pairs.length)pairs.forEach(m=>{if(+m[1]>=1&&+m[1]<=t.q){t.key[+m[1]]=num(m[2]);c++}});else v.split(/[\s,]+/).forEach((x,i)=>{if(/^[1-4A-Da-d]$/.test(x)&&i<t.q){t.key[i+1]=num(x);c++}});toast(c+' answers applied');redo()};
+ if($('#find'))$('#find').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Reading the PDF…';try{const c=await findKey(t);toast(c?c+' answers found. Check a few against the PDF.':'No printed answer key found. Paste it below.')}catch(x){toast(why(x))}redo()};
+ app.querySelectorAll('[data-e]').forEach(b=>b.onclick=async()=>{const n=+b.dataset.e,out=$('#e'+n);b.disabled=true;out.hidden=false;out.textContent='Thinking…';
+  try{const im=await canImage();if(!im){out.textContent='This view cannot send the page to Claude.';return}const d=await doc(t.id),p=Math.min(d.numPages,Math.max(1,+$(`[data-pg="${n}"]`).value||1));
+   const pages=[p,p+1].filter(x=>x<=d.numPages).slice(0,im.maxCount);
+   const res=await sample(`You are a NEET tutor. The images are page ${p}${pages.length>1?' and the next page':''} of a mock paper. Explain question number ${n} only. ${t.key[n]?`The answer key says option ${t.key[n]}; if you believe the key is wrong, say so.`:'No key is given; say which option you believe is correct.'} The student chose ${a.ans[n]?'option '+a.ans[n]:'nothing'}. Give the correct option, the reasoning step by step, why the student's choice is wrong if it is, and one thing to remember. Plain text, no markdown, under 220 words. If question ${n} is not on these pages, say so and ask for the right page number.`,{images:await pageBlobs(d,pages),onText:({text})=>{out.textContent=text}});
+   t.exp[n]=res.text;save()}catch(x){out.textContent=why(x)}finally{b.disabled=false}})}
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+open().then(async()=>{try{S=Object.assign(S,await get('kv','state'))}catch(e){}go('home')});
+</script></body></html>
