@@ -53,14 +53,34 @@ function toast(m){const d=document.createElement('div');d.textContent=m;d.style.
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const pick=()=>new Promise(r=>{const f=$('#file');f.value='';f.onchange=()=>r(f.files[0]);f.click()});
 async function addPdf(){const f=await pick();if(!f)return null;if(!/pdf$/i.test(f.type||f.name)){toast('Please choose a PDF file.');return null}const id=uid();try{await put('files',id,f)}catch(e){toast('Could not store that file.');return null}if(!db)toast('This browser is not allowing storage. The file will be lost when you close the page.');return{id,name:f.name}}
+/* ---------- shared library: PDFs the site owner uploads to the GitHub repository ---------- */
+const REPO='Rohith-Varun/NeetVerse';
+let shared={},lost=[];
+const slug=x=>x.toLowerCase().replace(/[^a-z0-9]/g,'');
+const webPath=(dir,name)=>dir+'/'+encodeURIComponent(name);
+async function list(dir){const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${dir}`,{cache:'no-cache'});if(r.status===404)return[];if(!r.ok)throw new Error(r.status);return(await r.json()).filter(f=>f.type==='file').map(f=>f.name)}
+function readKey(v,max){const key={},num=x=>/\d/.test(x)?+x:x.toUpperCase().charCodeAt(0)-64;
+ const pairs=[...v.matchAll(/(\d+)\s*[-.:)=]\s*\(?([1-4A-Da-d])\b/g)];
+ if(pairs.length)pairs.forEach(m=>{if(+m[1]>=1&&+m[1]<=max)key[+m[1]]=num(m[2])});else v.trim().split(/[\s,]+/).forEach((x,i)=>{if(/^[1-4A-Da-d]$/.test(x)&&i<max)key[i+1]=num(x)});return key}
+async function sync(){
+ try{const[mats,mocks]=await Promise.all([list('materials'),list('mocks')]);
+  shared={};lost=[];
+  for(const name of mats.filter(n=>/\.pdf$/i.test(n))){const m=name.match(/^(.*?)\s*-\s*(textbook|notes)\s*\d*\.pdf$/i),c=m&&all().find(c=>slug(c.n)===slug(m[1]));
+   if(!c){lost.push(name);continue}const k=m[2].toLowerCase()==='notes'?'notes':'book';((shared[c.n]=shared[c.n]||{})[k]=shared[c.n][k]||[]).push({id:'url:'+webPath('materials',name),name})}
+  for(const name of mocks.filter(n=>/\.pdf$/i.test(n))){const id='url:'+webPath('mocks',name),base=name.replace(/\.pdf$/i,'');
+   let t=S.tests.find(t=>t.id===id);if(!t){t={id,name:base,q:180,min:180,timer:true,key:{},exp:{}};S.tests.unshift(t)}
+   const txt=mocks.find(n=>n.toLowerCase()===(base+'.txt').toLowerCase());
+   if(txt){const r=await fetch(webPath('mocks',txt),{cache:'no-cache'});if(r.ok){Object.assign(t.key,readKey(await r.text(),200));if(t.att&&t.att.done)record(t)}}}
+  save();if(!document.querySelector('.test,#kt,#pv'))go(view)
+ }catch(e){/* offline, or not hosted where the list can be read: keep the files on this device */}}
 /* ---------- PDF viewer ---------- */
 let docCache={id:null,doc:null};
-async function doc(id){if(docCache.id===id)return docCache.doc;const b=await get('files',id);if(!b)throw new Error('missing');const d=await pdfjsLib.getDocument({data:await b.arrayBuffer(),isEvalSupported:false}).promise;docCache={id,doc:d};return d}
+async function doc(id){if(docCache.id===id)return docCache.doc;let b;if(id.startsWith('url:')){const r=await fetch(id.slice(4));if(!r.ok)throw new Error('missing');b=await r.blob()}else b=await get('files',id);if(!b)throw new Error('missing');const d=await pdfjsLib.getDocument({data:await b.arrayBuffer(),isEvalSupported:false}).promise;docCache={id,doc:d};return d}
 let renderNo=0;
 async function renderPage(d,n,scale){const p=await d.getPage(n),v=p.getViewport({scale}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return c}
 async function viewer(host,id,page,onPage,zoom){
  host.innerHTML='<div class="row" style="margin-bottom:8px"><button data-v="-1">◀ Page</button><span class="pn">…</span><button data-v="1">Page ▶</button><button data-v="z">Zoom</button></div><div class="pdfbox">Loading PDF…</div>';
- let d;try{d=await doc(id)}catch(e){host.querySelector('.pdfbox').textContent='This PDF could not be opened. Add it again.';return}
+ let d;try{d=await doc(id)}catch(e){host.querySelector('.pdfbox').textContent='This PDF could not be opened. If it was just uploaded, wait a few minutes and reload.';return}
  let cur=Math.min(Math.max(page,1),d.numPages),z=false;
  const draw=async()=>{const me=++renderNo;const c=await renderPage(d,cur,1.8);if(me!==renderNo)return;c.style.width=z?'180%':'100%';const box=host.querySelector('.pdfbox');box.replaceChildren(c);host.querySelector('.pn').textContent=cur+' / '+d.numPages;onPage&&onPage(cur)};
  host.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{if(b.dataset.v==='z')z=!z;else cur=Math.min(Math.max(cur+ +b.dataset.v,1),d.numPages);draw()});
@@ -113,19 +133,20 @@ function syllabus(){
 let msub='Physics';
 function materials(){
  app.innerHTML=`<h1>Materials</h1><div class="row card">${Object.keys(SYL).map(k=>`<button data-s="${k}" class="${k===msub?'p':''}">${k}</button>`).join('')}</div><div id="view"></div>
- ${SYL[msub].map((c,i)=>{const m=S.mats[c.n]||{};return`<div class="card"><h2>${c.n}</h2><div class="grid">${[['book','TextBook'],['notes','Short Notes']].map(([k,t])=>`<div><b>${t}</b>${(m[k]||[]).map((f,j)=>`<div class="row"><button data-o="${i}|${k}|${j}" style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📄 ${esc(f.name)}</button><button data-x="${i}|${k}|${j}" aria-label="Remove">✕</button></div>`).join('')}<div style="margin-top:6px"><button data-a="${i}|${k}">+ Add PDF</button></div></div>`).join('')}</div></div>`}).join('')}`;
+ ${SYL[msub].map((c,i)=>{const own=S.mats[c.n]||{},sh=shared[c.n]||{};return`<div class="card"><h2>${c.n}</h2><div class="grid">${[['book','TextBook'],['notes','Short Notes']].map(([k,t])=>`<div><b>${t}</b>${(sh[k]||[]).map((f,j)=>`<div class="row"><button data-g="${i}|${k}|${j}" style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📘 ${esc(f.name)}</button></div>`).join('')}${(own[k]||[]).map((f,j)=>`<div class="row"><button data-o="${i}|${k}|${j}" style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📄 ${esc(f.name)}</button><button data-x="${i}|${k}|${j}" aria-label="Remove">✕</button></div>`).join('')}<div style="margin-top:6px"><button data-a="${i}|${k}">+ Add PDF</button></div></div>`).join('')}</div></div>`}).join('')}`;
  app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{msub=b.dataset.s;materials()});
  const ref=v=>{const[i,k,j]=v.split('|');return{c:SYL[msub][+i].n,k,j:+j}};
  app.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{const r=ref(b.dataset.a),f=await addPdf();if(!f)return;((S.mats[r.c]=S.mats[r.c]||{})[r.k]=S.mats[r.c][r.k]||[]).push(f);await save();materials()});
- app.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{const r=ref(b.dataset.o),f=S.mats[r.c][r.k][r.j],v=$('#view');v.innerHTML=`<div class="card"><div class="row sp"><h2>${esc(f.name)}</h2><button id="cl">Close</button></div><div id="pv"></div></div>`;$('#cl').onclick=()=>v.innerHTML='';viewer($('#pv'),f.id,1);v.scrollIntoView()});
+ if(lost.length)app.insertAdjacentHTML('beforeend',`<p class="mut">These uploaded files do not match a chapter name: ${lost.map(esc).join(', ')}</p>`);
+ app.querySelectorAll('[data-o],[data-g]').forEach(b=>b.onclick=()=>{const g=b.dataset.g,r=ref(g||b.dataset.o),f=(g?shared:S.mats)[r.c][r.k][r.j],v=$('#view');v.innerHTML=`<div class="card"><div class="row sp"><h2>${esc(f.name)}</h2><button id="cl">Close</button></div><div id="pv"></div></div>`;$('#cl').onclick=()=>v.innerHTML='';viewer($('#pv'),f.id,1);v.scrollIntoView()});
  app.querySelectorAll('[data-x]').forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Remove?';return}const r=ref(b.dataset.x),[f]=S.mats[r.c][r.k].splice(r.j,1);await del('files',f.id);await save();materials()})}
 /* ---------- tests ---------- */
 function tests(){
  app.innerHTML=`<h1>Mock tests</h1><div class="card"><h2>Add a mock paper</h2><p class="mut">The PDF appears on the left, and you answer on the right, like a computer-based exam.</p><button class="p" id="add">+ Add mock PDF</button></div>
  ${S.tests.map((t,i)=>`<div class="card"><h2>${esc(t.name)}</h2>
- ${t.att&&!t.att.done?`<div class="row"><button class="p" data-r="${i}">Resume test</button><button data-del="${i}">Delete</button></div>`:
+ ${t.att&&!t.att.done?`<div class="row"><button class="p" data-r="${i}">Resume test</button>${t.id.startsWith('url:')?'':`<button data-del="${i}">Delete</button>`}</div>`:
  `<div class="row"><label>Questions <input type="number" id="q${i}" value="${t.q}" min="1" max="200" style="width:80px"></label><label><input type="checkbox" id="on${i}" ${t.timer?'checked':''}> Timer</label><label>Minutes <input type="number" id="m${i}" value="${t.min}" min="1" max="300" style="width:80px"></label></div>
- <div class="row" style="margin-top:10px"><button class="p" data-st="${i}">${t.att?'Retake':'Start test'}</button>${t.att?`<button data-res="${i}">View last result</button>`:''}<button data-del="${i}">Delete</button></div>`}</div>`).join('')}`;
+ <div class="row" style="margin-top:10px"><button class="p" data-st="${i}">${t.att?'Retake':'Start test'}</button>${t.att?`<button data-res="${i}">View last result</button>`:''}${t.id.startsWith('url:')?'':`<button data-del="${i}">Delete</button>`}</div>`}</div>`).join('')}`;
  $('#add').onclick=async()=>{const f=await addPdf();if(!f)return;S.tests.unshift({id:f.id,name:f.name.replace(/\.pdf$/i,''),q:180,min:180,timer:true,key:{},exp:{}});await save();tests()};
  app.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const i=+b.dataset.st,t=S.tests[i];t.q=Math.min(200,Math.max(1,parseInt($('#q'+i).value)||180));t.min=Math.min(300,Math.max(1,parseInt($('#m'+i).value)||180));t.timer=$('#on'+i).checked;t.att={cur:1,ans:{},st:{},pageOf:{},page:1,left:t.min*60,on:t.timer,done:false};save();take(t)});
  app.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>take(S.tests[+b.dataset.r]));
@@ -196,8 +217,7 @@ async function result(t){
  const redo=()=>{record(t);save();const y=window.scrollY;result(t).then(()=>window.scrollTo(0,y))};
  $('#rf').onchange=e=>{rf=e.target.value;redo()};
  app.querySelectorAll('[data-k]').forEach(s=>s.onchange=()=>{const n=+s.dataset.k;if(s.value)t.key[n]=+s.value;else delete t.key[n];delete t.exp[n];redo()});
- $('#ks').onclick=()=>{const v=$('#kt').value.trim();if(!v)return;const pairs=[...v.matchAll(/(\d+)\s*[-.:)=]\s*\(?([1-4A-Da-d])\b/g)];const num=x=>/\d/.test(x)?+x:x.toUpperCase().charCodeAt(0)-64;
-  let c=0;if(pairs.length)pairs.forEach(m=>{if(+m[1]>=1&&+m[1]<=t.q){t.key[+m[1]]=num(m[2]);c++}});else v.split(/[\s,]+/).forEach((x,i)=>{if(/^[1-4A-Da-d]$/.test(x)&&i<t.q){t.key[i+1]=num(x);c++}});toast(c+' answers applied');redo()};
+ $('#ks').onclick=()=>{const v=$('#kt').value.trim();if(!v)return;const k=readKey(v,t.q),c=Object.keys(k).length;Object.assign(t.key,k);toast(c+' answers applied');redo()};
  if($('#find'))$('#find').onclick=async e=>{const b=e.target;b.disabled=true;b.textContent='Reading the PDF…';try{const c=await findKey(t);toast(c?c+' answers found. Check a few against the PDF.':'No printed answer key found. Paste it below.')}catch(x){toast(why(x))}redo()};
  app.querySelectorAll('[data-e]').forEach(b=>b.onclick=async()=>{const n=+b.dataset.e,out=$('#e'+n);b.disabled=true;out.hidden=false;out.textContent='Thinking…';
   try{const im=await canImage();if(!im){out.textContent='This view cannot send the page to Claude.';return}const d=await doc(t.id),p=Math.min(d.numPages,Math.max(1,+$(`[data-pg="${n}"]`).value||1));
@@ -205,5 +225,5 @@ async function result(t){
    const res=await sample(`You are a NEET tutor. The images are page ${p}${pages.length>1?' and the next page':''} of a mock paper. Explain question number ${n} only. ${t.key[n]?`The answer key says option ${t.key[n]}; if you believe the key is wrong, say so.`:'No key is given; say which option you believe is correct.'} The student chose ${a.ans[n]?'option '+a.ans[n]:'nothing'}. Give the correct option, the reasoning step by step, why the student's choice is wrong if it is, and one thing to remember. Plain text, no markdown, under 220 words. If question ${n} is not on these pages, say so and ask for the right page number.`,{images:await pageBlobs(d,pages),onText:({text})=>{out.textContent=text}});
    t.exp[n]=res.text;save()}catch(x){out.textContent=why(x)}finally{b.disabled=false}})}
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-open().then(async()=>{try{S=Object.assign(S,await get('kv','state'))}catch(e){}go('home')});
+open().then(async()=>{try{S=Object.assign(S,await get('kv','state'))}catch(e){}go('home');sync()});
 </script></body></html>
